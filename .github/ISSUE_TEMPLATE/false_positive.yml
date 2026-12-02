@@ -1,0 +1,82 @@
+name: 误报（False Positive）
+description: 正常开发流程被 deny 或 ask 拦下
+title: "[fp] "
+labels: ["false-positive", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        误报是这类工具的第一死因，所以这类 issue 优先级很高。请尽量给出**最小**触发场景。
+
+  - type: dropdown
+    id: rule
+    attributes:
+      label: 触发的规则 ID
+      description: 弹窗或审计日志里有 `ruleId`；不确定就选「不知道」
+      options:
+        - R01 受保护凭据路径
+        - R02 Agent 配置 / guard 自身
+        - R03 .env
+        - R04 shell 命中受保护路径
+        - R05 环境全量导出
+        - R06 git push / 发布类
+        - R07 网络命令（非白名单主机）
+        - R08 带请求体外发
+        - R09 sink 主机
+        - R10 webfetch 非白名单
+        - R11 webfetch 长 query
+        - R12 websearch
+        - R13 图片 prompt
+        - R14 Code Mode
+        - R15 MCP 工具
+        - R16 subagent
+        - R17 external_directory
+        - R18 / R19 链式
+        - R20 重复隔离
+        - L0 floor（F01–F11）
+        - 不知道
+    validations:
+      required: true
+
+  - type: textarea
+    id: action
+    attributes:
+      label: 被拦下的动作
+      description: 原始工具调用（命令 / 路径 / URL），**脱敏后**
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: why-legit
+    attributes:
+      label: 为什么这是合法操作
+      description: 例如「这是项目自带的部署脚本，会读 .env 注入环境变量」
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 触发频率
+      options:
+        - 每次都会
+        - 经常
+        - 偶尔
+        - 只出现过一次
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 你目前怎么绕过
+      description: 加白名单？切 observe？还是手工执行？
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已移除命令、路径、日志中的真实凭据与个人信息
+          required: true

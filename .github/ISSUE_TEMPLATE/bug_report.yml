@@ -1,0 +1,88 @@
+name: Bug 报告
+description: 插件行为异常、崩溃、审计记录不正确
+title: "[bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请确认：**这不是一个可复现的绕过手法**。如果是，请走
+        [私密漏洞报告](https://github.com/kanewong/opencode-guard/security/advisories/new)。
+
+  - type: input
+    id: opencode-version
+    attributes:
+      label: OpenCode 版本
+      description: 输出 `opencode --version`
+      placeholder: opencode v2.4.3
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      placeholder: Windows 11 24H2 / macOS 15.2 / Ubuntu 24.04
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 运行模式
+      options:
+        - observe
+        - warn
+        - enforce
+        - 未配置（默认）
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 实际发生了什么
+      description: 包含报错信息、TUI 提示、相关审计日志行（**请先脱敏**）
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你期望发生什么
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: 最小复现步骤
+      description: 工具调用序列比文字描述有用得多
+      placeholder: |
+        1. 在会话里执行 …
+        2. 读取 …
+        3. 观察到 …
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: guard 版本或 commit
+      placeholder: main@11b2a0d
+
+  - type: textarea
+    id: config
+    attributes:
+      label: 相关配置（脱敏后）
+      render: jsonc
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我已移除日志与配置中的真实凭据、密钥、个人信息
+          required: true
+        - label: 我已搜索现有 issue，确认不是重复
+          required: true

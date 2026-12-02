@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: 校验 L0 规则文件
+        run: node scripts/check-floor.mjs
+
+      - name: 单元与语料回归
+        run: |
+          if [ -d test ] && [ -n "$(find test -name '*.test.ts' -print -quit)" ]; then
+            node --test
+          else
+            echo "design phase: no tests yet"
+          fi
+
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 检查是否误提交凭据
+        run: |
+          if grep -rInE '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' \
+               --include='*.md' --include='*.json' --include='*.jsonc' --include='*.ts' --include='*.yml' . ; then
+            echo "::error::疑似凭据被提交，请移除后重试"
+            exit 1
+          fi
+          echo "no obvious secrets"
+
+      - name: 检查行尾与制表符
+        run: |
+          if git grep -InP '\r$' -- '*.md' '*.ts' '*.json' '*.jsonc' '*.yml' ; then
+            echo "::error::发现 CRLF，请统一为 LF（见 .gitattributes）"
+            exit 1
+          fi
+          echo "line endings ok"

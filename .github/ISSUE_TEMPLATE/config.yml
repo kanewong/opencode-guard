@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 报告安全漏洞或规则绕过
+    url: https://github.com/kanewong/opencode-guard/security/advisories/new
+    about: 请勿公开提交可复现的绕过手法，使用私密漏洞报告
+  - name: 阅读设计文档
+    url: https://github.com/kanewong/opencode-guard/blob/main/DESIGN.md
+    about: 先看「绕过面与已知局限」，很多疑问那里已有结论
+  - name: 我发现了误报
+    url: https://github.com/kanewong/opencode-guard/issues/new?template=false_positive.yml
+    about: 正常开发流程被拦截，请提供可复现的最小场景
