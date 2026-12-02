@@ -1,6 +1,6 @@
 import { loadConfig, type GuardConfig } from "./config.ts"
 import { PolicyEngine } from "./policy/engine.ts"
-import { builtinRules, BUILTIN_ACTIONS } from "./policy/rules.ts"
+import { builtinRules, BUILTIN_ACTIONS, isBuiltinTool } from "./policy/rules.ts"
 import { parseShellEgress, parseWebfetchEgress, parseWebsearchEgress } from "./policy/egress.ts"
 import { isCredentialPath, isEnvFile } from "./policy/paths.ts"
 import { TaintStore } from "./taint.ts"
@@ -10,28 +10,6 @@ import { Auditor } from "./audit.ts"
 import { computeRisk, ACTION_BASE } from "./risk.ts"
 import type { PermissionEvent } from "./host.ts"
 import type { Channel, Decision, Effect, Egress, EvalContext, Mode } from "./types.ts"
-
-const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
-  "read",
-  "write",
-  "edit",
-  "patch",
-  "bash",
-  "shell",
-  "grep",
-  "glob",
-  "list",
-  "webfetch",
-  "websearch",
-  "task",
-  "subagent",
-  "todowrite",
-  "todoread",
-  "question",
-  "skill",
-  "generate_image",
-  "lsp",
-])
 
 const EFFECT_RANK: Record<Effect, number> = { allow: 0, ask: 1, deny: 2 }
 
@@ -267,7 +245,7 @@ export class Guard {
     })
     const redacted = redact(input.text)
 
-    const sourceLevel = BUILTIN_TOOL_NAMES.has(input.tool) && !["webfetch", "websearch"].includes(input.tool) ? 1 : 2
+    const sourceLevel = isBuiltinTool(input.tool) && !["webfetch", "websearch"].includes(input.tool) ? 1 : 2
     this.taints.recordInbound(input.sessionID, {
       source: input.tool,
       sourceLevel,

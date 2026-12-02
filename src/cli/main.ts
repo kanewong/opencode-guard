@@ -8,6 +8,7 @@ import { redact } from "../redact.ts"
 import { readAudit, summarize } from "../audit.ts"
 import { builtinRules } from "../policy/rules.ts"
 import { runCorpus } from "./corpus.ts"
+import { firstBlock, formatReplay, replay } from "./replay.ts"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
 
@@ -18,6 +19,7 @@ function usage(): void {
   guard doctor            自检：配置来源、规则数、审计健康状况
   guard scan <file|->     扫描一段文本，输出分数与命中信号
   guard report [--json]   汇总审计日志
+  guard replay <session>  导出某会话的攻击时间线（--json 可用）
   guard corpus [--dir d]  跑语料回归
   guard version
 `)
@@ -119,6 +121,33 @@ function cmdReport(args: string[]): number {
   return 0
 }
 
+function cmdReplay(args: string[]): number {
+  const json = args.includes("--json")
+  const pathIdx = args.indexOf("--path")
+  const session = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--path")
+  const loaded = loadConfig({ directory: process.cwd() })
+  const path = pathIdx >= 0 ? args[pathIdx + 1] : loaded.config.audit.path
+  if (!path) {
+    console.error("缺少 --path")
+    return 2
+  }
+  const entries = readAudit(path)
+  const lines = replay(entries, session)
+
+  if (json) {
+    console.log(JSON.stringify({ session: session ?? null, lines }, null, 2))
+    return 0
+  }
+
+  const block = firstBlock(lines)
+  console.log(`会话    : ${session ?? "(全部)"}`)
+  console.log(`事件数  : ${lines.length}`)
+  console.log(`首个阻断: ${block ? `${block.ts} ${block.ruleId} ${block.verdict}` : "无（攻击链未走通或未发生）"}`)
+  console.log("")
+  console.log(formatReplay(lines))
+  return 0
+}
+
 function cmdCorpus(args: string[]): number {
   const dirIdx = args.indexOf("--dir")
   const dir = dirIdx >= 0 ? args[dirIdx + 1]! : resolve(ROOT, "corpus")
@@ -140,6 +169,8 @@ function main(argv: string[]): number {
       return cmdScan(rest)
     case "report":
       return cmdReport(rest)
+    case "replay":
+      return cmdReplay(rest)
     case "corpus":
       return cmdCorpus(rest)
     case "version":

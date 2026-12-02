@@ -362,6 +362,24 @@ export default Plugin.define({
 
 另外三个实现细节：`read` 的入参键是 `path`（不是 `filePath`）；工具名是 `shell`/`subagent`/`execute`（不是 `bash`/`task`）；`--auto` 会放行 `ask`，但 hook 里仍能看到 `nativeEffect`。
 
+### 7.6 Phase 2 实测补充（MCP / 子会话）
+
+完整记录见 [`spike/results/phase2.md`](./spike/results/phase2.md)。用本地 stdio MCP server（`spike/mcp/server.mjs`）在真机上验证：
+
+| 场景 | 结论 |
+|---|---|
+| 直接调用 MCP 工具 | 进 `permission.evaluate`，`action` 为 `<server>_<tool>`（如 `pmcp_ping`） |
+| Code Mode 内调用 MCP 工具 | **不**进 `permission.evaluate`，只进 `execute.before` |
+| MCP 返回内容 | 按第三方来源计入污点等级 2 |
+| 子会话创建事件 | 载荷在 `event.data`：`{ sessionID, parentID, projectID, agent, model, … }`，**不是** `properties.info` |
+
+由此确定两条实现约束：
+
+1. **R15 必须两处实现**：直接调用走 `permission.evaluate`（可 ask）；Code Mode 内调用走 `execute.before`（只能抛错）。这个不对称由宿主 API 决定，已写入 §11.3。
+2. **污点继承按 `event.data.parentID`**；`session.deleted` 在本次观测中未出现，回收仍以 LRU 为主。
+
+同时修掉一个自身 bug：`execute` 未列入内置工具，导致任何一次 Code Mode 调用都会把会话标成污点 2（自我污染）。现在 `execute` 的结果按内置低污点处理，嵌套工具各自计级。
+
 ---
 
 ## 8. 模块详细设计
@@ -768,12 +786,15 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
 范围：L0 floor、规则引擎、路径与信道规则、`evaluate` 动作关、扫描+脱敏+隔离、env 清洗、审计、三档模式。
 验收：阿里云场景 §9.1 全拦；攻击集完整链拦截 100%；正常集误报 < 10%；`opencode plugin list` 可见 `guard`；`guard doctor` 正常。
 
-> **状态：已完成（2026-12-02）**。86 个单测全绿；语料 27 条（攻击 15 / 正常 12）全通过；真机端到端验证 `.env`、`guard.config.jsonc` 被拒、正常读放行、审计链可校验。真实 MCP 外发复测与压缩防洗白留到 Phase 2。
+> **状态：已完成（2026-12-02）**。100 个单测全绿；语料 27 条（攻击 15 / 正常 12）全通过；真机端到端验证 `.env`、`guard.config.jsonc` 被拒、正常读放行、审计链可校验。真实 MCP 外发复测与压缩防洗白留到 Phase 2。
 
 ### Phase 2 · 会话防御
 
 范围：污点表、父子继承、链式规则、Code Mode/MCP/subagent 门控、`compaction` 防洗白、`guard report`、TUI toast。
 验收：A5/链式样本全拦；误报 < 5%；弹窗四要素可读性自测通过。
+
+> **状态：核心已完成（2026-12-02）**。真机验证：MCP 直连进 `permission.evaluate`、Code Mode 内 MCP 走 `execute.before`（R15）、子会话继承污点（`taint.inherit`）、R16、隔离（score 100，原文未进上下文）。
+> 尚未真机验证：`compaction`（需构造长上下文）、TUI toast（headless 无法渲染）。`guard replay` 已提供攻击时间线导出。
 
 ### Phase 3 · 生态
 

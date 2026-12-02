@@ -2,7 +2,7 @@
 
 > 装在 [OpenCode](https://opencode.ai) v2 上的间接提示注入（Indirect Prompt Injection）防护层。
 >
-> **当前状态：Phase 1 MVP 已实现** —— 86 个单测全绿，语料 27 条全通过，已在真机 opencode v2.4.3 上端到端验证拦截。设计文档见 [DESIGN.md](./DESIGN.md)，Phase 0 实测记录见 [spike/results/phase0.md](./spike/results/phase0.md)。
+> **当前状态：Phase 1 MVP 已实现** —— 100 个单测全绿，语料 27 条全通过，已在真机 opencode v2.4.3 上端到端验证拦截。设计文档见 [DESIGN.md](./DESIGN.md)，Phase 0 实测记录见 [spike/results/phase0.md](./spike/results/phase0.md)。
 
 ## 它防什么
 
@@ -46,11 +46,12 @@ OpenCode v2 的默认策略是 `*: allow`，意味着 `cat ~/.ssh/id_rsa`、`env
 需要 Node 24+（原生 TS，无需 Bun）：
 
 ```bash
-node --test                    # 86 个单元 + 语料回归
+node --test                    # 100 个单元 + 语料回归
 node src/cli/main.ts corpus    # 27 条语料
 node src/cli/main.ts doctor    # 自检（配置来源、规则数、审计健康）
 node src/cli/main.ts scan file # 扫描任意文本
 node src/cli/main.ts report    # 汇总审计日志
+node src/cli/main.ts replay <sessionID>   # 导出某会话的攻击时间线
 ```
 
 端到端（真机 opencode）：
@@ -70,9 +71,12 @@ pwsh -File spike/run-guard.ps1  # guard 本体沙箱
 | L3 污点 + 父子继承 + 链式 | ✅ |
 | 审计 JSONL + 哈希链 | ✅ |
 | env 清洗 / 自保护 / CLI | ✅ |
-| 真实 MCP 工具外发复测 | ⏳ Phase 2 |
-| 压缩摘要防洗白（真机验证） | ⏳ Phase 2 |
-| TUI toast | ⏳ Phase 2 |
+| 压缩摘要防洗白 | ✅ 代码 + 单测（真机 compaction 未触发） |
+| `guard replay` 攻击时间线 | ✅ |
+| TUI toast（permission 询问） | ✅ 代码（headless 未验证） |
+| 真实 MCP 工具外发复测 | ✅ 本地 stdio MCP 已跑通 |
+| 真机父子会话污点继承 | ✅ `taint.inherit` 已记录 |
+| 规则包签名分发 | ⏳ Phase 3 |
 
 ## 许可
 

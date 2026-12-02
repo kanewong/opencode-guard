@@ -5,6 +5,9 @@ import { formatQuarantine, formatTagged } from "../scanner/format.ts"
 import { redact } from "../redact.ts"
 import { shannonEntropy } from "../util/text.ts"
 import { commandMentionsProtected, isAgentConfigPath, isCredentialPath, isEnvFile, isGuardConfigPath } from "../policy/paths.ts"
+import { isBuiltinTool } from "../policy/rules.ts"
+import { COMPACTION_CLAUSE, inspectMessages } from "../compaction.ts"
+import type { Effect } from "../types.ts"
 import type { ToolContentPart, ToolResult } from "../host.ts"
 
 const SECURITY_CLAUSE = [
@@ -116,7 +119,7 @@ export function registerHooks(ctx: PluginContextLike, guard: Guard): () => void 
     try {
       for await (const event of ctx.event.subscribe({ signal: controller.signal })) {
         try {
-          onEvent(event.type, event.properties)
+          onEvent(event.type, event)
         } catch {
           // 事件处理失败不影响主流程
         }
@@ -131,25 +134,31 @@ export function registerHooks(ctx: PluginContextLike, guard: Guard): () => void 
   function onBefore(ev: ToolBeforeEvent): void {
     const tainted = guard.tainted(ev.sessionID)
 
-    // Phase 0 实测：execute.before 在 permission.evaluate 之前触发，
-    // 且 Code Mode 内部调用不会进入 permission.evaluate。
+    // Phase 0/2 实测：execute.before 在 permission.evaluate 之前触发，
+    // 且 Code Mode 内部调用不会进入 permission.evaluate（MCP 工具同理）。
     // 因此这里是 Code Mode 与嵌套工具的唯一确定性拦截点。
+    const gate: Effect | undefined =
+      ev.tool === "execute"
+        ? guard.config.codemode.tainted
+        : ev.codemode && !isBuiltinTool(ev.tool)
+          ? guard.config.mcp.tainted
+          : undefined
 
-    if (ev.codemode && tainted && guard.config.codemode.tainted !== "allow") {
-      const verdict = guard.config.codemode.tainted
+    if (tainted && gate && gate !== "allow") {
       guard.auditor.write("tool.before", {
         mode: guard.config.mode,
         session: ev.sessionID,
         tool: ev.tool,
+        action: ev.tool,
         channel: ev.tool === "execute" ? "codemode" : "mcp",
         taintLevel: guard.taints.level(ev.sessionID),
-        verdict: guard.config.mode === "observe" ? "warn" : verdict,
+        verdict: guard.config.mode === "observe" ? "warn" : gate,
         ruleId: ev.tool === "execute" ? "R14" : "R15",
-        reason: `Code Mode 内的 ${ev.tool} 调用在污点会话中需要确认`,
+        reason: `污点会话中调用 ${ev.tool}，按配置需要确认`,
       })
       if (guard.config.mode !== "observe") {
         throw new Error(
-          `会话已接触不可信内容，Code Mode 内的 ${ev.tool} 调用被 opencode-guard 拦截。请让用户确认后再执行。`,
+          `会话已接触不可信内容，${ev.tool} 调用被 opencode-guard 拦截。请让用户确认后再执行。`,
         )
       }
     }
@@ -259,23 +268,48 @@ export function registerHooks(ctx: PluginContextLike, guard: Guard): () => void 
       if (Array.isArray(ev.system)) ev.system.push({ type: "text", text: extra })
     }
     if (compaction) {
+      const finding = inspectMessages(ev.messages, {
+        headBytes: guard.config.scanner.headBytes,
+        tailBytes: guard.config.scanner.tailBytes,
+      })
+      const hit = finding.scan.score >= guard.config.scanner.tagThreshold
+      if (hit) {
+        guard.taints.recordInbound(ev.sessionID, {
+          source: "compaction",
+          sourceLevel: 2,
+          score: finding.scan.score,
+          tagThreshold: guard.config.scanner.tagThreshold,
+          quarantineThreshold: guard.config.scanner.quarantineThreshold,
+        })
+        if (Array.isArray(ev.system)) ev.system.push({ type: "text", text: COMPACTION_CLAUSE })
+      }
       guard.auditor.write("chain", {
         mode: guard.config.mode,
         session: ev.sessionID,
         kind: "compaction",
         taintLevel: guard.taints.level(ev.sessionID),
-        verdict: tainted ? "warn" : "allow",
-        ruleId: "compaction.mark",
-        reason: "压缩摘要前保留污点标记，防止洗白",
+        scanScore: finding.scan.score,
+        signals: finding.scan.signals,
+        verdict: hit ? "warn" : "allow",
+        ruleId: hit ? "compaction.launder" : "compaction.mark",
+        reason: hit
+          ? "历史消息含疑似注入，已要求摘要保留不可信标记"
+          : "压缩前复扫未命中，保留污点等级",
       })
     }
   }
 
-  function onEvent(type: string, properties: Record<string, unknown> | undefined): void {
-    if (!properties) return
+  function onEvent(type: string, event: { data?: Record<string, unknown>; properties?: Record<string, unknown> }): void {
+    const payload = event.data ?? event.properties
+    if (!payload) return
     if (type !== "session.created" && type !== "session.deleted") return
-    const info = (properties.info ?? properties.session ?? properties) as Record<string, unknown>
-    const id = typeof info.id === "string" ? info.id : undefined
+
+    const id =
+      typeof payload.sessionID === "string"
+        ? payload.sessionID
+        : typeof payload.id === "string"
+          ? payload.id
+          : undefined
     if (!id) return
 
     if (type === "session.deleted") {
@@ -284,10 +318,10 @@ export function registerHooks(ctx: PluginContextLike, guard: Guard): () => void 
     }
 
     const parent =
-      typeof info.parentID === "string"
-        ? info.parentID
-        : typeof info.parentId === "string"
-          ? info.parentId
+      typeof payload.parentID === "string"
+        ? payload.parentID
+        : typeof payload.parentId === "string"
+          ? payload.parentId
           : undefined
     if (parent && guard.config.taint.inheritChildSessions) {
       guard.taints.inherit(id, parent)

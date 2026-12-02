@@ -5,13 +5,15 @@
   "type": "module",
   "license": "MIT",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./tui": "./tui.ts"
   },
   "bin": {
     "guard": "./src/cli/main.ts"
   },
   "files": [
     "index.ts",
+    "tui.ts",
     "src",
     "floor.permissions.jsonc",
     "guard.config.example.jsonc"

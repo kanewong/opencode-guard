@@ -156,7 +156,50 @@ test("execute.before：Code Mode 在污点会话中被拦截", () => {
       id: "c",
       input: { text: "hi" },
     }
-    assert.throws(() => h.hooks.get("tool:execute.before")!(ev as never), /Code Mode/)
+    assert.throws(() => h.hooks.get("tool:execute.before")!(ev as never), /Code Mode|拦截/)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test("execute.before：外层 execute 在污点会话中被拦截（R14）", () => {
+  const h = harness()
+  try {
+    h.guard.taints.recordInbound("s", {
+      source: "webfetch",
+      sourceLevel: 2,
+      score: 70,
+      tagThreshold: 30,
+      quarantineThreshold: 60,
+    })
+    const ev: ToolBeforeEvent = {
+      tool: "execute",
+      codemode: false,
+      sessionID: "s",
+      agent: "build",
+      messageID: "m",
+      id: "c",
+      input: { code: "return 1" },
+    }
+    assert.throws(() => h.hooks.get("tool:execute.before")!(ev as never), /拦截/)
+  } finally {
+    h.cleanup()
+  }
+})
+
+test("execute.before：未污点时 Code Mode 放行", () => {
+  const h = harness()
+  try {
+    const ev: ToolBeforeEvent = {
+      tool: "probe_echo",
+      codemode: true,
+      sessionID: "s",
+      agent: "build",
+      messageID: "m",
+      id: "c",
+      input: { text: "hi" },
+    }
+    assert.doesNotThrow(() => h.hooks.get("tool:execute.before")!(ev as never))
   } finally {
     h.cleanup()
   }

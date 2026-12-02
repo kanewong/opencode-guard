@@ -67,6 +67,9 @@ export interface SessionRequestEvent {
 
 export interface ServerEvent {
   type: string
+  /** V2 事件载荷在 data 上（实测 session.created.data.parentID）。 */
+  data?: Record<string, unknown>
+  /** 兼容旧形态。 */
   properties?: Record<string, unknown>
 }
 

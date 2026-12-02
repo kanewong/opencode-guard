@@ -27,6 +27,34 @@ export const BUILTIN_ACTIONS: ReadonlySet<string> = new Set([
   "todo",
 ])
 
+/** 宿主内置工具名（V2 实际叫 shell / subagent / execute，不是 bash / task）。 */
+export const BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "read",
+  "write",
+  "edit",
+  "patch",
+  "bash",
+  "shell",
+  "grep",
+  "glob",
+  "list",
+  "webfetch",
+  "websearch",
+  "task",
+  "subagent",
+  "todowrite",
+  "todoread",
+  "question",
+  "skill",
+  "generate_image",
+  "lsp",
+  "execute",
+])
+
+export function isBuiltinTool(name: string): boolean {
+  return BUILTIN_TOOL_NAMES.has(name)
+}
+
 const egressChannel = (c: EvalContext, channel: string): boolean => c.egress?.channel === channel
 
 /**
