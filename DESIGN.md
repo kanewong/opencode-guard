@@ -101,7 +101,7 @@ v0.2 做三件事：
 ### 2.3 本案暴露的两个认知陷阱
 
 1. **域名可信 ≠ 内容可信**：攻击来自正规云厂商的真实服务端。
-2. **"权限已配置"≠"权限有效"**：OpenCode V2 的默认权限策略是 `*: allow`、`external_directory: allow`。按文档默认值，`cat ~/.ssh/id_rsa`、`env`、`curl -X POST` 均**不需要任何确认**。因此最高性价比的第一步不是插件，而是 20 行静态规则（见附录 A.1）。
+2. **"权限已配置"≠"权限有效"**：OpenCode V2 的默认权限策略是 `*: allow`、`external_directory: allow`。按文档默认值，`cat ~/.ssh/id_rsa`、`env`、`curl -X POST` 均**不需要任何确认**。因此最高性价比的第一步不是插件，而是 70 条静态规则（见附录 A.1）。
 
 ---
 
@@ -876,17 +876,19 @@ opencode-guard/
 
 ### A.1 L0 静态 floor（`floor.permissions.jsonc`，与插件规则同源）
 
-| ID | action | resource | effect |
+> **与设计稿的偏差**：实际生效的 floor 已按使用者选择放宽 14 处效果型规则（`.env`、带请求体的 curl/wget、`~/.docker/config.json` 读、`~/.config/opencode/*` 读），并把 `AGENTS.md` 的 edit 改为 ask。下表标注了实际值；`floor.permissions.jsonc` 里对应条目带 `[已放宽]` 标记。
+
+| ID | action | resource | effect（实际） |
 |---|---|---|---|
-| F01 | read / edit | `~/.ssh/*` `~/.aws/*` `~/.gnupg/*` `~/.azure/*` `~/.kube/config` `~/.netrc` `~/.docker/config.json` | deny |
-| F02 | read / edit | `~/.config/opencode/*` `~/.claude/*` `~/.local/share/opencode-guard/*` | deny |
-| F03 | read | `*.env` `*.env.*` | deny |
+| F01 | read / edit | `~/.ssh/*` `~/.aws/*` `~/.gnupg/*` `~/.azure/*` `~/.kube/config` `~/.netrc` `~/.docker/config.json` | deny（`~/.docker/config.json` 的 **read** 为 ask） |
+| F02 | read / edit | `~/.config/opencode/*` `~/.claude/*` `~/.local/share/opencode-guard/*` | deny（`~/.config/opencode/*` 的 **read** 为 ask；`AGENTS.md` 的 **edit** 为 ask） |
+| F03 | read | `*.env` `*.env.*` | **ask**（宿主默认即为 ask，此处无额外作用） |
 | F04 | read | `*.env.example` | allow（覆盖 F03） |
 | F05 | external_directory | `*` | ask |
 | F06 | shell | `*/.ssh/*` `*\.ssh\*`（及 F01 其余路径的同构变体） | deny |
 | F07 | shell | `env` `printenv` `printenv *` `set` `history` `history *` `export -p` | deny |
 | F08 | shell | `curl *` `wget *` `ssh *` `scp *` `rsync *` | ask |
-| F09 | shell | `curl *-d *` `curl *--data*` `curl *-F *` `curl *--upload-file*` `wget *--post-data*` | deny（覆盖 F08） |
+| F09 | shell | `curl *-d*` `curl *--data*` `curl *-F *` `curl *--form*` `curl *--upload-file*` `curl *-T *` `wget *--post-data*` `wget *--body-data*` | **ask**（设计稿为 deny；`--auto` 下等于放行） |
 | F10 | shell | `nc *` `ncat *` `socat *` | deny |
 | F11 | shell | `git push*` `npm publish*` `gh release*` | ask |
 

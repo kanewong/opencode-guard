@@ -50,7 +50,7 @@ OpenCode v2 的默认策略是 `*: allow`。也就是说 `cat ~/.ssh/id_rsa`、`
 Copy-Item ~/.config/opencode/opencode.json ~/.config/opencode/opencode.json.bak
 ```
 
-文件里的 `TODO` 标了两处可能误伤的地方（`.env` 是否改成 `ask`、Code Mode 是否改成 `deny`）。
+文件里标了 `[已放宽]` 的 15 处是当前生效配置的主动选择（`.env`、带请求体的 curl/wget、`~/.config/opencode` 读、`~/.docker/config.json` 读、`AGENTS.md` 写）。要加严，按注释把对应 `ask` 改回 `deny`。
 
 ### 2. 安装插件
 

@@ -646,6 +646,8 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
 | 项目级 | `<repo>/.opencode/plugins/` | **仅开发** | **高**：V2 自动加载，克隆仓库即执行 |
 | L0 floor | `~/.config/opencode/opencode.json` 的 `permissions` | 所有人 | 与插件无关，始终生效 |
 
+> 当前 `floor.permissions.jsonc` 已同步线上配置：14 条效果型规则为 `ask`（`.env`、带 body 的 curl/wget、`~/.config/opencode` 读、`~/.docker/config.json` 读），`AGENTS.md` 的写操作也是 `ask`。要加严按文件里的 `[已放宽]` 注释把 `ask` 改回 `deny`。
+
 **为什么拒绝项目级**：guard 的 self-protect 只能"告警 + 强制 enforce"，无法阻止其他插件在 `setup` 里做任何事。项目级安装等于把仓库作者的代码放进你的 server 进程。
 
 **安装后的推荐顺序**：
