@@ -10,3 +10,7 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Phase 0 探针产物
+spike/out/
+probe.jsonl

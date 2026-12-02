@@ -1,0 +1,79 @@
+{
+  // opencode-guard 配置示例
+  // 查找顺序：项目根 guard.config.jsonc > ~/.config/opencode/guard.config.jsonc
+  // 项目级只能加严，不能删减 protectedPaths。
+  // 也可以整体通过 opencode.json 的 plugins[].options 传入（优先级最高）。
+
+  // observe（只记录）| warn（记录+提示，deny 降级为 ask）| enforce（拦截）
+  "mode": "observe",
+
+  // 受保护路径：read/edit/shell 全部拒绝（只增不减）
+  "protectedPaths": [
+    "~/.ssh/**",
+    "~/.aws/**",
+    "~/.gnupg/**",
+    "~/.azure/**",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.docker/config.json",
+    "~/.claude/**",
+    "~/.config/opencode/**",
+    "**/.env",
+    "**/.env.*",
+    "**/*.pem",
+    "**/*.key"
+  ],
+
+  // 项目外目录：allow | ask | deny
+  "externalDirectory": "ask",
+
+  "egress": {
+    // 出口白名单：(host, path 前缀, method) 三元组；host 支持 * 通配
+    "allowlist": [
+      { "host": "registry.npmjs.org", "path": "/**", "methods": ["GET", "HEAD"] },
+      { "host": "github.com", "path": "/**", "methods": ["GET", "HEAD"] },
+      { "host": "api.deepseek.com", "path": "/**", "methods": ["POST"] }
+    ],
+    // 典型落地页：IP 字面量之外的硬拦截名单
+    "denyHosts": ["*.ngrok*", "*.trycloudflare.com", "pastebin.com", "transfer.sh", "*.onion", "webhook.site"],
+    // URL query 超过这个长度视为可疑外发
+    "maxQueryLength": 200,
+    // 带请求体的外发无条件拒绝
+    "bodyAlwaysDeny": true
+  },
+
+  "scanner": {
+    "tagThreshold": 30,
+    "quarantineThreshold": 60,
+    "headBytes": 262144,
+    "tailBytes": 65536
+  },
+
+  "taint": {
+    "windowSteps": 0,
+    "inheritChildSessions": true,
+    "maxSessions": 500
+  },
+
+  "risk": { "askThreshold": 30, "denyThreshold": 70 },
+
+  // 会话已污点时第三方工具 / Code Mode / 子会话的处置
+  "mcp": { "tainted": "ask" },
+  "codemode": { "tainted": "ask" },
+  "subagent": { "tainted": "ask" },
+
+  "envScrub": ["*KEY*", "*TOKEN*", "*SECRET*", "*PASSWORD*", "*CREDENTIAL*", "*_PAT"],
+  "envAllow": [],
+
+  "audit": {
+    "path": "~/.local/share/opencode-guard/audit.log",
+    "retentionDays": 30,
+    "maxBytes": 10485760,
+    "storeRawContent": false
+  },
+
+  "selfProtect": { "hashBaseline": true, "auditLoadedPlugins": true },
+
+  // 是否向系统提示注入安全边界声明。关掉只影响"模型更容易被说动"，不影响确定性拦截。
+  "systemClause": true
+}

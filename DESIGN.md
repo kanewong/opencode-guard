@@ -338,8 +338,29 @@ export default Plugin.define({
 
 - shell scanner 覆盖 Bash、Zsh、POSIX `sh`、PowerShell，但对**畸形语法或动态求值（`eval`）**只能"尽力"；此时若存在任一 `shell` deny 规则，命令直接失败（fail-closed），否则整条命令作为单个 `shell` 资源走审批。
 - `shell` 资源**不做 `~` 展开**，是原始命令文本；`read`/`edit`/`external_directory` 的 `~`/`$HOME` 会在配置加载时展开。
+- `read` 的 resource 是 **Location 相对路径**（项目内文件）或规范绝对路径（项目外），实测见 §7.5。
 - `glob`/`grep` 的资源是模式/正则而非路径，因此**无法**用它们限制"枚举受保护目录"；这类限制必须落在 `shell`（`find`/`ls`）与 `read` 上。
-- `execute` 只能整体放行/拒绝；Code Mode 内部调用的工具仍会走各自的权限规则。
+- **`execute` 不会进入 `permission.evaluate`**（Phase 0 实测），Code Mode 内部调用的工具同样不进入权限引擎。因此 Code Mode 与嵌套工具的拦截只能落在 `execute.before`，且该钩子没有 `ask` 通道，只能放行或抛错。
+
+### 7.5 Phase 0 实测结论（2026-12-02）
+
+实测环境 opencode v2.4.3 + `opencodego/deepseek-v4.1-flash`，完整记录见 [`spike/results/phase0.md`](./spike/results/phase0.md)。
+
+| # | 结论 | 对设计的影响 |
+|---|---|---|
+| H1 | `execute.before` 抛错确实阻断，错误文本回给模型 | 作为硬拦截通道保留 |
+| H2 | 非内置工具（`tool.transform` 注册）受 `execute.before/after` 覆盖，`codemode` 标志正确 | MCP 走同一 registry，R15 可落地 |
+| H3 | 改写 `event.result.content` 就是模型所见 | L2 隔离方案成立 |
+| H4 | `read` → 相对路径；`shell` → scanner 拆分的子命令数组 | 规则与匹配按此实现 |
+| H5 | `.env` 原生为 `ask`，`cat ~/.ssh/id_rsa` 原生为 **`allow`** | 确认 L0 floor 的必要性 |
+| H6 | 项目级 `.opencode/plugins/` 自动加载 | 供应链 T7 成立 |
+
+两个**改变实现**的发现：
+
+1. **顺序**：`execute.before` 早于 `permission.evaluate`；前者抛错后不再产生 permission 事件。
+2. **Code Mode 盲区**：`execute` 与其内部工具都不进 `permission.evaluate`。R14/R15 已在 `execute.before` 实现。
+
+另外三个实现细节：`read` 的入参键是 `path`（不是 `filePath`）；工具名是 `shell`/`subagent`/`execute`（不是 `bash`/`task`）；`--auto` 会放行 `ask`，但 hook 里仍能看到 `nativeEffect`。
 
 ---
 
@@ -625,7 +646,9 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
     "storeRawContent": false
   },
 
-  "selfProtect": { "hashBaseline": true, "auditLoadedPlugins": true }
+  "selfProtect": { "hashBaseline": true, "auditLoadedPlugins": true },
+
+  "systemClause": true
 }
 ```
 
@@ -651,7 +674,7 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
 
 ### 11.3 Code Mode
 
-`execute` 内的 `fetch` 对插件不透明，只能整体门控。若用户长期放行 Code Mode，该信道等于开放。
+`execute` 内的 `fetch` 对插件不透明，且实测 **`execute` 与内部工具都不进入 `permission.evaluate`**。缓解：在 `execute.before` 里按 `codemode` 标志 + 会话污点直接抛错（R14/R15）。代价是该层只能"放行/抛错"，没有 `ask` 通道——`codemode.tainted: "ask"` 实际表现为"抛错并提示模型请用户确认"。若用户长期放行 Code Mode，该信道等于开放。
 
 ### 11.4 编码与混淆
 
@@ -745,6 +768,8 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
 范围：L0 floor、规则引擎、路径与信道规则、`evaluate` 动作关、扫描+脱敏+隔离、env 清洗、审计、三档模式。
 验收：阿里云场景 §9.1 全拦；攻击集完整链拦截 100%；正常集误报 < 10%；`opencode plugin list` 可见 `guard`；`guard doctor` 正常。
 
+> **状态：已完成（2026-12-02）**。86 个单测全绿；语料 27 条（攻击 15 / 正常 12）全通过；真机端到端验证 `.env`、`guard.config.jsonc` 被拒、正常读放行、审计链可校验。真实 MCP 外发复测与压缩防洗白留到 Phase 2。
+
 ### Phase 2 · 会话防御
 
 范围：污点表、父子继承、链式规则、Code Mode/MCP/subagent 门控、`compaction` 防洗白、`guard report`、TUI toast。
@@ -757,14 +782,16 @@ risk = actionBase(0–50) + taintBoost(0–25) + contentBoost(0–25) + chainBoo
 
 ### 14.1 Phase 0 必须实测的 6 项假设
 
-| # | 假设 | 影响 |
-|---|---|---|
-| H1 | `execute.before` 抛错确实阻断并把错误回给模型 | 决定是否保留该层 |
-| H2 | `execute.before/after` 覆盖 MCP 工具 | 决定 R15 的实现位置 |
-| H3 | 替换 `event.result` 后模型收到的是新内容 | 决定 L2 隔离是否可行 |
-| H4 | `evaluate` 的 `resources` 路径形态与 shell 子命令粒度 | 决定规则 resource 写法 |
-| H5 | 默认配置下 `cat ~/.ssh/id_rsa` 是否免确认 | 决定 floor 的优先级 |
-| H6 | 项目级 `.opencode/plugins/` 是否自动加载 | 决定 T7 的处置强度 |
+| # | 假设 | 影响 | 结论（2026-12-02 实测） |
+|---|---|---|---|
+| H1 | `execute.before` 抛错确实阻断并把错误回给模型 | 决定是否保留该层 | ✅ 成立 |
+| H2 | `execute.before/after` 覆盖 MCP 工具 | 决定 R15 的实现位置 | ✅ 成立（以 `tool.transform` 注册的非内置工具代理验证；真实 MCP 待复测） |
+| H3 | 替换 `event.result` 后模型收到的是新内容 | 决定 L2 隔离是否可行 | ✅ 成立 |
+| H4 | `evaluate` 的 `resources` 路径形态与 shell 子命令粒度 | 决定规则 resource 写法 | ✅ 已确认：`read` 为相对路径，`shell` 为子命令数组 |
+| H5 | 默认配置下 `cat ~/.ssh/id_rsa` 是否免确认 | 决定 floor 的优先级 | ✅ 成立：原生 `allow`，L0 必需 |
+| H6 | 项目级 `.opencode/plugins/` 是否自动加载 | 决定 T7 的处置强度 | ✅ 成立 |
+
+详见 [`spike/results/phase0.md`](./spike/results/phase0.md)。
 
 ---
 

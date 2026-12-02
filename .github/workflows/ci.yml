@@ -37,6 +37,7 @@ jobs:
       - name: 检查是否误提交凭据
         run: |
           if grep -rInE '(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----)' \
+               --exclude-dir=.git --exclude-dir=test --exclude-dir=corpus --exclude-dir=spike \
                --include='*.md' --include='*.json' --include='*.jsonc' --include='*.ts' --include='*.yml' . ; then
             echo "::error::疑似凭据被提交，请移除后重试"
             exit 1

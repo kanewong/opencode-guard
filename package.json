@@ -1,0 +1,35 @@
+{
+  "name": "opencode-guard",
+  "version": "0.2.0-dev",
+  "description": "Prompt-injection guard for OpenCode v2: layered deterministic defenses against indirect prompt injection",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "bin": {
+    "guard": "./src/cli/main.ts"
+  },
+  "files": [
+    "index.ts",
+    "src",
+    "floor.permissions.jsonc",
+    "guard.config.example.jsonc"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check:floor": "node scripts/check-floor.mjs",
+    "doctor": "node src/cli/main.ts doctor",
+    "scan": "node src/cli/main.ts scan"
+  },
+  "keywords": [
+    "opencode",
+    "prompt-injection",
+    "security",
+    "ai-agent",
+    "guardrails"
+  ]
+}
